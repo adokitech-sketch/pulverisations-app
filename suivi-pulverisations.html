@@ -560,6 +560,12 @@ window.storage = firebaseIsConfigured ? {
     if(!doc.exists) throw new Error('not found');
     return { key, value: JSON.stringify(doc.data()), shared: true };
   },
+  async getAll(prefix){
+    // Récupère tous les documents en une seule requête (bien plus rapide
+    // que 184 lectures individuelles).
+    const snap = await db.collection('entries').get();
+    return snap.docs.map(d => d.data());
+  },
   async set(key, value){
     const id = key.replace('entry:', '');
     await db.collection('entries').doc(id).set(JSON.parse(value));
@@ -580,6 +586,16 @@ window.storage = firebaseIsConfigured ? {
     const v = localStorage.getItem(key);
     if(v === null) throw new Error('not found');
     return { key, value: v, shared: false };
+  },
+  async getAll(prefix){
+    const entries = [];
+    for(let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if(!prefix || k.startsWith(prefix)){
+        try{ entries.push(JSON.parse(localStorage.getItem(k))); }catch(e){ /* skip */ }
+      }
+    }
+    return entries;
   },
   async set(key, value){
     localStorage.setItem(key, value);
@@ -725,14 +741,20 @@ document.getElementById('btnSave').addEventListener('click', saveEntry);
 
 async function getAllEntries(){
   try{
-    const listRes = await window.storage.list('entry:');
-    if(!listRes || !listRes.keys) return [];
-    const entries = [];
-    for(const key of listRes.keys){
-      try{
-        const r = await window.storage.get(key);
-        if(r && r.value) entries.push(JSON.parse(r.value));
-      }catch(e){ /* skip missing */ }
+    let entries;
+    if(typeof window.storage.getAll === 'function'){
+      entries = await window.storage.getAll('entry:');
+    } else {
+      const listRes = await window.storage.list('entry:');
+      entries = [];
+      if(listRes && listRes.keys){
+        for(const key of listRes.keys){
+          try{
+            const r = await window.storage.get(key);
+            if(r && r.value) entries.push(JSON.parse(r.value));
+          }catch(e){ /* skip missing */ }
+        }
+      }
     }
     entries.sort((a,b)=> (b.date||'').localeCompare(a.date||''));
     return entries;
