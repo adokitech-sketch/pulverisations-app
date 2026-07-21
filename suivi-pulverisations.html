@@ -409,6 +409,10 @@
     color:var(--ink);
     white-space:pre-wrap;
   }
+  .view-value .view-empty{
+    color:var(--muted);
+    font-style:italic;
+  }
   .view-actions{
     display:flex;
     gap:10px;
@@ -1065,15 +1069,15 @@ const viewOverlay = document.getElementById('viewOverlay');
 let viewingEntry = null;
 
 function viewRow(label, value){
-  if(!value) return '';
-  return `<div class="view-row"><span class="view-label">${escapeHtml(label)}</span><span class="view-value">${escapeHtml(value)}</span></div>`;
+  const display = value ? escapeHtml(value) : '<span class="view-empty">Non renseigné</span>';
+  return `<div class="view-row"><span class="view-label">${escapeHtml(label)}</span><span class="view-value">${display}</span></div>`;
 }
 
 function openViewOverlay(entry){
   viewingEntry = entry;
   const body = document.getElementById('viewBody');
   body.innerHTML = `
-    <div class="view-heading">${escapeHtml(entry.client || '')}</div>
+    <div class="view-heading">${escapeHtml(entry.client || 'Sans nom')}</div>
     ${viewRow('Date', fmtDate(entry.date))}
     ${viewRow('Localisation', entry.localisation)}
     ${viewRow('Timing / horaires', entry.timing)}
@@ -1084,7 +1088,7 @@ function openViewOverlay(entry){
     ${viewRow('Suivi 1', [fmtDate(entry.suivi1Date), entry.suivi1Note].filter(Boolean).join(' — '))}
     ${viewRow('Suivi 2', [fmtDate(entry.suivi2Date), entry.suivi2Note].filter(Boolean).join(' — '))}
     ${viewRow('Avis client', [entry.avis, entry.avisNote].filter(Boolean).join(' — '))}
-    ${viewRow('Avis Google', entry.avisGoogle ? '⭐ Oui' : '')}
+    ${viewRow('Avis Google', entry.avisGoogle ? '⭐ Oui' : 'Non')}
   `;
   viewOverlay.classList.add('open');
 }
