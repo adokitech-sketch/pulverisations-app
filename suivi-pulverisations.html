@@ -1,0 +1,1026 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Suivi Pulvérisations</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+  :root{
+    --ink:#1b2b28;
+    --paper:#f4f6f2;
+    --card:#ffffff;
+    --line:#dbe3da;
+    --teal:#1f6f66;
+    --teal-dark:#154d47;
+    --rain:#3e7cb1;
+    --amber:#c47a1f;
+    --danger:#b64a3c;
+    --muted:#6b7873;
+    --radius:14px;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--font-body);
+    padding-bottom:90px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  @font-face{
+    font-family:'Fraunces';
+    src:local('Georgia');
+  }
+
+  header{
+    position:sticky; top:0; z-index:20;
+    background:var(--teal-dark);
+    color:#f4f6f2;
+    padding:18px 20px 16px;
+    box-shadow:0 2px 10px rgba(0,0,0,.12);
+  }
+  header .row{display:flex; align-items:center; gap:10px;}
+  header .drop{
+    width:28px;height:28px;flex:none;
+  }
+  header h1{
+    font-family:var(--font-display);
+    font-weight:700;
+    font-size:1.25rem;
+    margin:0;
+    letter-spacing:.2px;
+  }
+  header p{
+    margin:4px 0 0 38px;
+    font-size:.78rem;
+    color:#bcd4cd;
+    letter-spacing:.3px;
+  }
+
+  nav.tabs{
+    display:flex;
+    background:var(--teal-dark);
+    padding:0 14px 12px;
+    gap:8px;
+  }
+  nav.tabs button{
+    flex:1;
+    border:none;
+    background:rgba(255,255,255,.08);
+    color:#dcece7;
+    padding:10px 8px;
+    border-radius:10px;
+    font-size:.82rem;
+    font-weight:600;
+    font-family:var(--font-body);
+    letter-spacing:.2px;
+    cursor:pointer;
+  }
+  nav.tabs button.active{
+    background:var(--teal);
+    color:#fff;
+  }
+
+  main{padding:16px;max-width:640px;margin:0 auto;}
+  section{display:none;}
+  section.active{display:block;}
+
+  .card{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px;
+    margin-bottom:14px;
+  }
+
+  .field{margin-bottom:16px;}
+  .field label{
+    display:block;
+    font-size:.72rem;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:.6px;
+    color:var(--muted);
+    margin-bottom:6px;
+  }
+  .field .hint{
+    font-size:.72rem;
+    color:var(--muted);
+    margin-top:4px;
+  }
+  input[type=text], input[type=date], input[type=number], textarea, select{
+    width:100%;
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:11px 12px;
+    font-size:.95rem;
+    font-family:var(--font-body);
+    color:var(--ink);
+    background:#fbfcfa;
+  }
+  input:focus, textarea:focus, select:focus{
+    outline:2px solid var(--teal);
+    outline-offset:1px;
+    border-color:var(--teal);
+  }
+  textarea{resize:vertical;min-height:64px;}
+
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+
+  .segmented{
+    display:flex;
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    overflow:hidden;
+  }
+  .segmented button{
+    flex:1;
+    border:none;
+    background:#fbfcfa;
+    padding:10px 6px;
+    font-size:.85rem;
+    font-family:var(--font-body);
+    color:var(--ink);
+    cursor:pointer;
+    border-right:1px solid var(--line);
+  }
+  .segmented button:last-child{border-right:none;}
+  .segmented button.sel{
+    background:var(--teal);
+    color:#fff;
+    font-weight:600;
+  }
+
+  .subblock{
+    border:1px dashed var(--line);
+    border-radius:10px;
+    padding:12px;
+    margin-top:6px;
+  }
+  .subblock .grid2{margin-top:10px;}
+
+  .eyebrow{
+    font-size:.72rem;
+    font-weight:700;
+    letter-spacing:.8px;
+    text-transform:uppercase;
+    color:var(--teal);
+    margin:0 0 6px;
+  }
+  .section-title{
+    font-family:var(--font-display);
+    font-size:1.05rem;
+    margin:22px 0 10px;
+    color:var(--ink);
+  }
+  .section-title:first-child{margin-top:0;}
+
+  .save-bar{
+    position:fixed;
+    bottom:0;left:0;right:0;
+    background:linear-gradient(180deg, rgba(244,246,242,0), var(--paper) 30%);
+    padding:14px 16px 18px;
+    z-index:15;
+  }
+  .save-bar .inner{max-width:640px;margin:0 auto;display:flex;gap:10px;}
+  .btn{
+    border:none;
+    border-radius:12px;
+    padding:14px 16px;
+    font-size:.95rem;
+    font-weight:700;
+    font-family:var(--font-body);
+    cursor:pointer;
+  }
+  .btn-primary{background:var(--teal); color:#fff; flex:1;}
+  .btn-primary:active{background:var(--teal-dark);}
+  .btn-ghost{background:#fff; border:1.5px solid var(--line); color:var(--ink);}
+
+  .list-item{
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:14px 16px;
+    margin-bottom:10px;
+  }
+  .list-item .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+  .list-item .client{font-weight:700;font-size:.98rem;}
+  .list-item .date{font-size:.78rem;color:var(--muted);white-space:nowrap;}
+  .list-item .meta{
+    display:flex;gap:10px;flex-wrap:wrap;
+    margin-top:8px;
+    font-size:.76rem;
+    color:var(--muted);
+  }
+  .list-item .meta span{
+    background:#eef2ec;
+    padding:3px 8px;
+    border-radius:20px;
+  }
+  .list-item .comment{
+    margin-top:8px;
+    font-size:.85rem;
+    color:var(--ink);
+  }
+  .list-item .actions{
+    display:flex;gap:8px;margin-top:10px;
+  }
+  .list-item .actions button{
+    border:none;background:none;
+    font-size:.78rem;font-weight:700;
+    color:var(--teal);
+    padding:4px 0;
+    cursor:pointer;
+  }
+  .list-item .actions button.del{color:var(--danger);}
+
+  .empty{
+    text-align:center;
+    padding:50px 20px;
+    color:var(--muted);
+  }
+  .empty svg{width:52px;height:52px;margin-bottom:14px;opacity:.5;}
+  .empty p{font-size:.88rem;margin:0;}
+
+  .searchbar{
+    margin-bottom:14px;
+  }
+  .searchbar input{
+    width:100%;
+    border:1.5px solid var(--line);
+    border-radius:10px;
+    padding:11px 14px;
+    font-size:.9rem;
+    background:#fff;
+  }
+
+  .export-row{
+    display:flex;gap:10px;margin-bottom:16px;
+  }
+  .export-row .btn{flex:1;}
+
+  .toast{
+    position:fixed;
+    bottom:100px;left:50%;
+    transform:translateX(-50%);
+    background:var(--teal-dark);
+    color:#fff;
+    padding:10px 18px;
+    border-radius:30px;
+    font-size:.85rem;
+    box-shadow:0 4px 14px rgba(0,0,0,.2);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .25s ease, transform .25s ease;
+    z-index:30;
+  }
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(-6px);}
+
+  .count-pill{
+    display:inline-block;
+    background:rgba(255,255,255,.15);
+    color:#fff;
+    font-size:.7rem;
+    padding:2px 9px;
+    border-radius:20px;
+    margin-left:6px;
+    vertical-align:middle;
+  }
+
+  .search-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(20,30,28,.55);
+    z-index:50;
+    display:none;
+    padding:60px 16px 16px;
+  }
+  .search-overlay.open{display:block;}
+  .search-panel{
+    max-width:600px;
+    margin:0 auto;
+    background:#fff;
+    border-radius:16px;
+    overflow:hidden;
+    max-height:calc(100vh - 90px);
+    display:flex;
+    flex-direction:column;
+    box-shadow:0 12px 40px rgba(0,0,0,.3);
+  }
+  .search-panel-head{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:14px 16px;
+    border-bottom:1px solid var(--line);
+  }
+  .search-panel-head svg{flex:none;}
+  .search-panel-head input{
+    flex:1;
+    border:none;
+    font-size:1rem;
+    font-family:var(--font-body);
+    background:transparent;
+  }
+  .search-panel-head input:focus{outline:none;}
+  .search-panel-head #btnCloseSearch{
+    border:none;
+    background:#eef2ec;
+    width:30px;height:30px;
+    border-radius:50%;
+    font-size:.85rem;
+    color:var(--muted);
+    cursor:pointer;
+    flex:none;
+  }
+  .quick-results{
+    overflow-y:auto;
+    padding:6px;
+  }
+  .quick-results .qr-item{
+    display:block;
+    width:100%;
+    text-align:left;
+    background:none;
+    border:none;
+    padding:12px 10px;
+    border-radius:10px;
+    cursor:pointer;
+    border-bottom:1px solid #f0f2ee;
+  }
+  .quick-results .qr-item:hover, .quick-results .qr-item:active{
+    background:#f4f6f2;
+  }
+  .quick-results .qr-item .qr-top{
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+  }
+  .quick-results .qr-item .qr-client{font-weight:700;font-size:.92rem;}
+  .quick-results .qr-item .qr-date{font-size:.76rem;color:var(--muted);white-space:nowrap;}
+  .quick-results .qr-item .qr-snippet{
+    font-size:.78rem;
+    color:var(--muted);
+    margin-top:3px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .quick-results .qr-empty{
+    padding:30px 16px;
+    text-align:center;
+    color:var(--muted);
+    font-size:.85rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="row">
+    <svg class="drop" viewBox="0 0 24 24" fill="none">
+      <path d="M12 2C12 2 5 11 5 15.5C5 19.09 8.13 22 12 22C15.87 22 19 19.09 19 15.5C19 11 12 2 12 2Z" fill="#7fd6c4"/>
+    </svg>
+    <h1 style="flex:1">Suivi Pulvérisations<span class="count-pill" id="headerCount">0</span></h1>
+    <span id="syncStatus" class="count-pill" style="background:rgba(255,255,255,.1);"></span>
+    <button id="btnOpenSearch" aria-label="Rechercher une fiche" style="background:rgba(255,255,255,.12);border:none;border-radius:10px;width:38px;height:38px;flex:none;display:flex;align-items:center;justify-content:center;cursor:pointer;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f4f6f2" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
+  </div>
+  <p>Saisie terrain · interventions & suivi client</p>
+  <p id="syncStatus" style="margin:2px 0 0 38px;font-size:.72rem;font-weight:600;"></p>
+</header>
+
+<div id="searchOverlay" class="search-overlay">
+  <div class="search-panel">
+    <div class="search-panel-head">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6b7873" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="quickSearch" placeholder="Nom du client, commentaire, date…" autocomplete="off">
+      <button id="btnCloseSearch" aria-label="Fermer">✕</button>
+    </div>
+    <div id="quickResults" class="quick-results"></div>
+  </div>
+</div>
+
+<nav class="tabs">
+  <button class="active" data-tab="form">Nouvelle fiche</button>
+  <button data-tab="list">Historique</button>
+</nav>
+
+<main>
+
+  <section id="tab-form" class="active">
+    <div class="card">
+      <p class="section-title" style="margin-top:0">Intervention</p>
+      <div class="field">
+        <label for="f-date">Date</label>
+        <input type="date" id="f-date">
+      </div>
+      <div class="field">
+        <label for="f-client">Client / libellé</label>
+        <input type="text" id="f-client" placeholder="ex: Pulvérisation Mr Ravel">
+      </div>
+
+      <div class="field">
+        <label for="f-timing">Timing / horaires</label>
+        <input type="text" id="f-timing" placeholder="ex: journée entière, 8h-12h, 14h-16h…">
+      </div>
+
+      <div class="field">
+        <label for="f-temp">Température (°C)</label>
+        <input type="number" id="f-temp" placeholder="ex: 18" step="0.5">
+      </div>
+
+      <p class="section-title">Conditions météo</p>
+      <div class="grid2">
+        <div class="field">
+          <label for="f-pluie-avant">Pluie avant</label>
+          <input type="text" id="f-pluie-avant" placeholder="ex: aucune depuis 3j">
+        </div>
+        <div class="field">
+          <label for="f-pluie-apres">Pluie après</label>
+          <input type="text" id="f-pluie-apres" placeholder="ex: prévue le lendemain">
+        </div>
+      </div>
+
+      <p class="section-title">Commentaire</p>
+      <div class="field">
+        <textarea id="f-commentaire" placeholder="Observations, difficultés d'accès, produit utilisé…"></textarea>
+      </div>
+
+      <p class="section-title">Suivi</p>
+      <div class="subblock">
+        <label style="font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">Suivi 1</label>
+        <div class="grid2">
+          <input type="date" id="f-suivi1-date">
+          <input type="text" id="f-suivi1-note" placeholder="note">
+        </div>
+      </div>
+      <div class="subblock" style="margin-top:10px;">
+        <label style="font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">Suivi 2</label>
+        <div class="grid2">
+          <input type="date" id="f-suivi2-date">
+          <input type="text" id="f-suivi2-note" placeholder="note">
+        </div>
+      </div>
+
+      <p class="section-title">Avis client</p>
+      <div class="field">
+        <div class="segmented" id="f-avis">
+          <button type="button" data-val="Satisfait" class="sel">Satisfait</button>
+          <button type="button" data-val="Mitigé">Mitigé</button>
+          <button type="button" data-val="Insatisfait">Insatisfait</button>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <input type="text" id="f-avis-note" placeholder="détail de l'avis (facultatif)">
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-list">
+    <div class="searchbar">
+      <input type="text" id="search" placeholder="Rechercher un client…">
+    </div>
+    <div class="export-row">
+      <button class="btn btn-ghost" id="btnExport">⬇ Exporter en Excel</button>
+      <button class="btn btn-ghost" id="btnImport">⤴ Importer l'historique</button>
+    </div>
+    <div id="listContainer"></div>
+  </section>
+
+</main>
+
+<div class="save-bar" id="saveBar">
+  <div class="inner">
+    <button class="btn btn-ghost" id="btnReset">Effacer</button>
+    <button class="btn btn-primary" id="btnSave">Enregistrer la fiche</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let editingId = null;
+
+// Stockage local du navigateur (localStorage). L'API window.storage fournie par
+// Claude.ai ne fonctionne que dans l'aperçu à l'intérieur du chat ; une fois ce
+// fichier ouvert de façon autonome (installé sur l'écran d'accueil), il faut
+// utiliser le stockage natif du navigateur pour que les fiches soient conservées.
+// ============================================================
+// CONFIGURATION FIREBASE — à remplir une fois votre projet créé
+// (Console Firebase > Paramètres du projet > Vos applications > Config)
+// Tant que ces valeurs ne sont pas renseignées, l'app fonctionne en
+// mode local (stockage propre à cet appareil / ce navigateur).
+// ============================================================
+const firebaseConfig = {
+  apiKey: "VOTRE_API_KEY",
+  authDomain: "VOTRE_PROJET.firebaseapp.com",
+  projectId: "VOTRE_PROJET",
+  storageBucket: "VOTRE_PROJET.appspot.com",
+  messagingSenderId: "VOTRE_SENDER_ID",
+  appId: "VOTRE_APP_ID"
+};
+
+const firebaseIsConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
+let db = null;
+if(firebaseIsConfigured){
+  try{
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+  }catch(e){
+    console.error('Firebase init error', e);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const pill = document.getElementById('syncStatus');
+  if(pill){
+    if(firebaseIsConfigured && db){
+      pill.textContent = '☁ Synchronisé';
+      pill.style.background = 'rgba(127,214,196,.25)';
+    } else {
+      pill.textContent = '📱 Local uniquement';
+      pill.style.background = 'rgba(255,255,255,.1)';
+    }
+  }
+});
+
+// Stockage : Firestore (partagé, temps réel, multi-appareils) si configuré,
+// sinon localStorage (propre à cet appareil, mode de secours).
+window.storage = firebaseIsConfigured ? {
+  async get(key){
+    const id = key.replace('entry:', '');
+    const doc = await db.collection('entries').doc(id).get();
+    if(!doc.exists) throw new Error('not found');
+    return { key, value: JSON.stringify(doc.data()), shared: true };
+  },
+  async set(key, value){
+    const id = key.replace('entry:', '');
+    await db.collection('entries').doc(id).set(JSON.parse(value));
+    return { key, value, shared: true };
+  },
+  async delete(key){
+    const id = key.replace('entry:', '');
+    await db.collection('entries').doc(id).delete();
+    return { key, deleted: true, shared: true };
+  },
+  async list(prefix){
+    const snap = await db.collection('entries').get();
+    const keys = snap.docs.map(d => 'entry:' + d.id);
+    return { keys, prefix, shared: true };
+  }
+} : {
+  async get(key){
+    const v = localStorage.getItem(key);
+    if(v === null) throw new Error('not found');
+    return { key, value: v, shared: false };
+  },
+  async set(key, value){
+    localStorage.setItem(key, value);
+    return { key, value, shared: false };
+  },
+  async delete(key){
+    localStorage.removeItem(key);
+    return { key, deleted: true, shared: false };
+  },
+  async list(prefix){
+    const keys = [];
+    for(let i = 0; i < localStorage.length; i++){
+      const k = localStorage.key(i);
+      if(!prefix || k.startsWith(prefix)) keys.push(k);
+    }
+    return { keys, prefix, shared: false };
+  }
+};
+
+// Rafraîchissement automatique multi-appareils : dès qu'une fiche est
+// ajoutée/modifiée/supprimée depuis un autre appareil, la vue se met à jour ici aussi.
+if(firebaseIsConfigured && db){
+  db.collection('entries').onSnapshot(() => {
+    if(typeof updateHeaderCount === 'function') updateHeaderCount();
+    const listTab = document.getElementById('tab-list');
+    if(listTab && listTab.classList.contains('active') && typeof renderList === 'function'){
+      renderList(document.getElementById('search').value);
+    }
+  }, (err) => console.error('Firestore listener error', err));
+}
+
+// Historique importé du fichier calendrier (184 interventions, avril 2023 - juillet 2026).
+// Seuls la date et le libellé client sont connus pour ces anciennes fiches ;
+// les autres champs (température, timing, pluie, commentaire, suivi, avis) sont vides et éditables.
+const SEED_DATA = [{"date": "2023-04-06", "client": "Pulvérisation Mr Ravel"}, {"date": "2023-04-18", "client": "Pulvérisation P Sanchez"}, {"date": "2023-04-19", "client": "Pulvérisation S Quere"}, {"date": "2023-05-19", "client": "Pulvérisation D Bowerman"}, {"date": "2023-05-19", "client": "Pulvérisation P Swallow"}, {"date": "2023-05-26", "client": "Pulvérisation N Caley"}, {"date": "2023-06-07", "client": "Pulvérisation C Lacey"}, {"date": "2023-06-28", "client": "Pulvérisation G Prevost"}, {"date": "2023-06-29", "client": "Pulvérisation P Vareille"}, {"date": "2023-07-03", "client": "Pulvérisation P Zillhardt"}, {"date": "2023-07-10", "client": "Pulvérisation JC Pegoraro"}, {"date": "2023-07-12", "client": "Pulvérisation E Kriek"}, {"date": "2023-08-08", "client": "Pulvérisation M Pozzo"}, {"date": "2023-09-15", "client": "Pulvérisation Mme Boyer"}, {"date": "2023-09-19", "client": "Pulvérisation T Parré"}, {"date": "2023-10-13", "client": "Pulvérisation bis Mr Ravel"}, {"date": "2023-10-16", "client": "Pulvérisation Pauchet"}, {"date": "2023-12-16", "client": "Pulvérisation Subtil N37"}, {"date": "2023-12-19", "client": "Nettoyage + pulvérisation Cerfontaine"}, {"date": "2023-12-27", "client": "Pulvérisation Nunes"}, {"date": "2024-01-04", "client": "Pulvérisation Reignac"}, {"date": "2024-01-23", "client": "Pulvérisation 98 borderie"}, {"date": "2024-01-25", "client": "Pulvérisation Beynac"}, {"date": "2024-01-30", "client": "Pulvérisation Trapani"}, {"date": "2024-01-31", "client": "Pulvérisation chalet 88"}, {"date": "2024-02-02", "client": "Pulvérisation bis A Pron"}, {"date": "2024-02-02", "client": "Pulvérisation Dauriat Calviac"}, {"date": "2024-02-04", "client": "Pulvérisation Gourdon"}, {"date": "2024-02-13", "client": "Pulvérisation 92 Vitale"}, {"date": "2024-02-20", "client": "Pulvérisation Coulon"}, {"date": "2024-03-07", "client": "Pulvérisation bis Prevost"}, {"date": "2024-03-07", "client": "Pulvérisation bis Swallow"}, {"date": "2024-03-07", "client": "Pulvérisation bis Vareille"}, {"date": "2024-03-14", "client": "Pulvérisation bis golf 33 Caley"}, {"date": "2024-03-14", "client": "Pulvérisation bis Pozzo"}, {"date": "2024-03-14", "client": "Pulvérisation Golf 29 vitrac"}, {"date": "2024-03-19", "client": "Pulvérisation bis Mme Boyer"}, {"date": "2024-03-19", "client": "Pulvérisation bis Sanchez Qéré"}, {"date": "2024-03-21", "client": "Pulvérisation pour C Pace"}, {"date": "2024-03-21", "client": "Pulvérisation Angela Rissler"}, {"date": "2024-03-21", "client": "Pulvérisation L Buron"}, {"date": "2024-03-22", "client": "Pulvérisation MM Dalix"}, {"date": "2024-03-25", "client": "Pulvérisation bis Bowerman"}, {"date": "2024-03-25", "client": "Pulvérisation bis Pegoraro"}, {"date": "2024-04-02", "client": "Pulvérisation Azemar"}, {"date": "2024-04-04", "client": "Pulvérisation Letourmy - Puget (s14 ou 16)"}, {"date": "2024-04-08", "client": "Pulvérisation Pierrot"}, {"date": "2024-04-12", "client": "Pulvérisation Duprat"}, {"date": "2024-04-12", "client": "Pulvérisation Maille"}, {"date": "2024-04-19", "client": "Pulvérisation Aude - Carsac"}, {"date": "2024-04-19", "client": "Pulvérisation Gerald Barbin"}, {"date": "2024-04-23", "client": "Pulvérisation Ragot - Nabirat"}, {"date": "2024-04-24", "client": "Pulvérisation Mme Boulon"}, {"date": "2024-05-09", "client": "Pulvérisation Carretero - Calviac"}, {"date": "2024-05-19", "client": "Pulvérisation façades magasins Gourdon"}, {"date": "2024-05-25", "client": "Pulvérisation 44 drakesmith"}, {"date": "2024-05-27", "client": "Pulvérisation lauvinerie"}, {"date": "2024-05-28", "client": "Pulvérisation Mme coudert calviac"}, {"date": "2024-06-04", "client": "Pulvérisation Ramiz - Montauban"}, {"date": "2024-06-12", "client": "Pulvérisation H Planche (la roque)"}, {"date": "2024-06-24", "client": "Pulvérisation Galland Carsac"}, {"date": "2024-07-22", "client": "Pulvérisation Parre"}, {"date": "2024-08-20", "client": "Pulvérisation Y Le Briquer"}, {"date": "2024-08-21", "client": "Pulvérisation Arnaud Pascaud"}, {"date": "2024-09-05", "client": "Pulvérisation Mme Besanger"}, {"date": "2024-09-10", "client": "Pulvérisation Jan Defour"}, {"date": "2024-09-10", "client": "Pulvérisation Marchat (Masclat) 160"}, {"date": "2024-09-16", "client": "Pulvérisation boucherie"}, {"date": "2024-09-17", "client": "Pulvérisation Mme Raynal"}, {"date": "2024-09-18", "client": "Pulvérisation Fred De Souza"}, {"date": "2024-10-14", "client": "Pulvérisation JM Guevel"}, {"date": "2024-10-15", "client": "Pulvérisation bis Zillhardt"}, {"date": "2024-10-21", "client": "Pulvérisation Arbault"}, {"date": "2024-10-22", "client": "Pulvérisation toit + façades N Pottier"}, {"date": "2024-10-23", "client": "Pulvérisation Elie Gaignebet"}, {"date": "2024-10-31", "client": "Pulvérisation Golf Morgan 20"}, {"date": "2024-11-04", "client": "Pulvérisation bis Pauchet"}, {"date": "2024-11-04", "client": "Pulvérisation Bourdy"}, {"date": "2024-11-05", "client": "Pulvérisation Montfort"}, {"date": "2024-11-07", "client": "Pulvérisation Sueur"}, {"date": "2024-11-11", "client": "Pulvérisation vinois st sozy"}, {"date": "2024-11-12", "client": "Pulvérisation La Boétie 5 Citya"}, {"date": "2024-11-13", "client": "Pulvérisation bis Cerfontaine"}, {"date": "2024-11-14", "client": "Pulvérisation Patricia Best"}, {"date": "2024-11-27", "client": "Pulvérisation Barranger Bouzic"}, {"date": "2024-11-28", "client": "Pulvérisation Petiot Meyrals"}, {"date": "2024-12-16", "client": "Pulvérisation Daymard Gourdon"}, {"date": "2024-12-18", "client": "Pulvérisation Armagnac Domme"}, {"date": "2025-01-21", "client": "Pulvérisation Nombela"}, {"date": "2025-02-03", "client": "Pulvérisation serres Claud"}, {"date": "2025-02-03", "client": "Pulvérisation Claud serres"}, {"date": "2025-02-04", "client": "Pulvérisation Dumas Le Vigan"}, {"date": "2025-02-05", "client": "Pulvérisation Jérémie Envia"}, {"date": "2025-02-17", "client": "Pulvérisation Giry brive"}, {"date": "2025-02-20", "client": "Pulvérisation bis Kriek"}, {"date": "2025-03-03", "client": "Pulvérisation résidence bellay (Jour 1/2)"}, {"date": "2025-03-04", "client": "Pulvérisation résidence bellay (Jour 2/2)"}, {"date": "2025-03-10", "client": "Pulvérisation Doisneau"}, {"date": "2025-03-11", "client": "Pulvérisation Desrumeaux St André"}, {"date": "2025-03-18", "client": "Pulvérisation Le Blanc"}, {"date": "2025-03-25", "client": "Pulvérisation Delphine Gougeard"}, {"date": "2025-03-26", "client": "Pulvérisation Périé Ste Mondane"}, {"date": "2025-03-31", "client": "Pulvérisation Jardel"}, {"date": "2025-04-01", "client": "Pulvérisation De Mecquenem"}, {"date": "2025-04-07", "client": "Pulvérisation Bellay (Jour 1/2)"}, {"date": "2025-04-08", "client": "Pulvérisation Bellay (Jour 2/2)"}, {"date": "2025-04-09", "client": "Pulvérisation Claud Nabirat"}, {"date": "2025-04-30", "client": "Pulvérisation MM Blanc Simeyrols"}, {"date": "2025-05-07", "client": "Pulvérisation MM Lebur Sarlat"}, {"date": "2025-05-08", "client": "Pulvérisation chalet 36 SGCC Connor Roberts"}, {"date": "2025-05-09", "client": "Pulvérisation Daniel Legrand"}, {"date": "2025-05-13", "client": "Pulvérisation Sabine Magnou Les Eyzies"}, {"date": "2025-05-14", "client": "Pulvérisation Humbert Lanzac"}, {"date": "2025-05-15", "client": "Pulvérisation Gorry Vitrac"}, {"date": "2025-05-26", "client": "Pulvérisation JL Arnaud Daglan"}, {"date": "2025-05-28", "client": "Pulvérisation A de Pommery Belvès"}, {"date": "2025-05-29", "client": "Pulvérisation MM Espitalier"}, {"date": "2025-06-03", "client": "Pulvérisation bis façades N Pottier"}, {"date": "2025-06-09", "client": "Pulvérisation MM Reygner"}, {"date": "2025-07-09", "client": "Pulvérisation toiture Mme Reygner Cazoulès"}, {"date": "2025-07-14", "client": "Pulvérisation Mr Alric Daglan"}, {"date": "2025-07-15", "client": "Pulvérisation Hamel"}, {"date": "2025-07-16", "client": "Pulvérisation Colin Dyer Cazoulès"}, {"date": "2025-07-17", "client": "Pulvérisation Mr Vernet Nabirat"}, {"date": "2025-07-28", "client": "Pulvérisation M Swallow"}, {"date": "2025-07-29", "client": "Pulvérisation F Ranières"}, {"date": "2025-07-30", "client": "Pulvérisation bis Vinois St Sozy"}, {"date": "2025-08-06", "client": "Pulvérisation MM Boudier Carlux"}, {"date": "2025-08-07", "client": "Pulvérisation bis M Marchat Masclat"}, {"date": "2025-08-21", "client": "Pulvérisation Zichitella"}, {"date": "2025-09-10", "client": "Pulvérisation M Gomez Masclat"}, {"date": "2025-09-16", "client": "Pulvérisation MM Panné"}, {"date": "2025-09-17", "client": "Pulvérisation bis Mme Raynal Meyrals"}, {"date": "2025-09-18", "client": "Pulvérisation Debergue Sarlat"}, {"date": "2025-09-29", "client": "Pulvérisation L Cadot"}, {"date": "2025-10-01", "client": "Pulvérisation MM Vogt Gourdon"}, {"date": "2025-10-08", "client": "Pulvérisation MM Bamford Masclat"}, {"date": "2025-11-04", "client": "Pulvérisation MM Lasserre Gourdon"}, {"date": "2025-11-11", "client": "Pulvérisation Daher"}, {"date": "2025-12-08", "client": "Pulvérisation N Schonfeld"}, {"date": "2025-12-16", "client": "Pulvérisation Garrigou Pinsac"}, {"date": "2025-12-16", "client": "Pulvérisation Garrigou Vigan"}, {"date": "2026-01-14", "client": "Pulvérisation Mickael La Roque"}, {"date": "2026-01-15", "client": "Pulvérisation Mr Mathou Brive"}, {"date": "2026-02-03", "client": "Pulvérisation M Jacquey Coux"}, {"date": "2026-02-23", "client": "Pulvérisation C Kirk"}, {"date": "2026-02-27", "client": "Pulvérisation complémentaire De Schoutheete"}, {"date": "2026-03-02", "client": "Pulvérisation 2 C Kirk"}, {"date": "2026-03-03", "client": "Pulvérisation jeff Collins Proissans"}, {"date": "2026-03-03", "client": "Pulvérisation S Lajoinie Pinsac"}, {"date": "2026-03-04", "client": "Pulvérisation Semond Brive"}, {"date": "2026-03-04", "client": "Pulvérisation Teyre Brive"}, {"date": "2026-03-17", "client": "Pulvérisation mme Alaniesse"}, {"date": "2026-03-18", "client": "Pulvérisation Delalex Souillac"}, {"date": "2026-03-20", "client": "Pulvérisation MM Plancassagne Groléjac"}, {"date": "2026-03-24", "client": "Pulvérisation Mme Bloudeau Carsac"}, {"date": "2026-03-24", "client": "Pulvérisation Mme Massedre Carsac"}, {"date": "2026-04-01", "client": "Pulvérisation bis façades Sueur"}, {"date": "2026-04-16", "client": "Pulvérisation chalet M Jaries 35"}, {"date": "2026-04-16", "client": "Pulvérisation chalet N5 Ridding"}, {"date": "2026-04-20", "client": "Pulvérisation M Treille Ste Mondane"}, {"date": "2026-04-20", "client": "Pulvérisation M Delabit Ste Mondane"}, {"date": "2026-04-27", "client": "Pulvérisation MM Hauchecorne"}, {"date": "2026-05-08", "client": "Pulvérisation Mme Trescazes le Vigan"}, {"date": "2026-05-20", "client": "Pulvérisation M Cazes Gourdon"}, {"date": "2026-05-20", "client": "Pulvérisation MM Gaultier Ste Mondane"}, {"date": "2026-05-21", "client": "Pulvérisation MM Dubus St Laurent la Vallée"}, {"date": "2026-05-22", "client": "Pulvérisation N leroy St Jus"}, {"date": "2026-05-25", "client": "Pulvérisation MM Esclasse St Jus"}, {"date": "2026-05-27", "client": "Pulvérisation P Petit Espere"}, {"date": "2026-05-29", "client": "Pulvérisation P lamarre"}, {"date": "2026-05-30", "client": "Pulvérisation M Grenaille J Leon Carsac"}, {"date": "2026-06-01", "client": "Pulvérisation S Grenaille Carsac"}, {"date": "2026-06-09", "client": "Pulvérisation Bosschert Fongalop"}, {"date": "2026-06-11", "client": "Pulvérisation centre loisirs carsac"}, {"date": "2026-06-15", "client": "Pulvérisation SCI Lio Sarlat"}, {"date": "2026-06-16", "client": "Pulvérisation SCI LIO"}, {"date": "2026-06-17", "client": "Pulvérisation Romain Bergerac"}, {"date": "2026-06-30", "client": "Pulvérisation D Bonleux"}, {"date": "2026-07-07", "client": "Pulvérisation M Vivier St Jus"}, {"date": "2026-07-09", "client": "Pulvérisation MM Arpaillange Ste Mondane"}, {"date": "2026-07-16", "client": "Pulvérisation MM Malbos Souillac"}, {"date": "2026-07-18", "client": "Pulvérisation bis M bourdy Sarlat"}, {"date": "2026-07-20", "client": "Pulvérisation M Yviquel Sarlat"}];
+
+function todayISO(){
+  const d = new Date();
+  return d.toISOString().slice(0,10);
+}
+document.getElementById('f-date').value = todayISO();
+
+// tabs
+document.querySelectorAll('nav.tabs button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('main section').forEach(s=>s.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+    document.getElementById('saveBar').style.display = btn.dataset.tab==='form' ? 'block' : 'none';
+    if(btn.dataset.tab==='list') renderList();
+  });
+});
+
+// segmented controls
+function wireSegmented(id){
+  const wrap = document.getElementById(id);
+  wrap.querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      wrap.querySelectorAll('button').forEach(x=>x.classList.remove('sel'));
+      b.classList.add('sel');
+    });
+  });
+}
+wireSegmented('f-avis');
+
+function getSegVal(id){
+  const sel = document.querySelector('#'+id+' button.sel');
+  return sel ? sel.dataset.val : '';
+}
+function setSegVal(id, val){
+  const wrap = document.getElementById(id);
+  wrap.querySelectorAll('button').forEach(b=>{
+    b.classList.toggle('sel', b.dataset.val === val);
+  });
+}
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 1800);
+}
+
+function clearForm(){
+  editingId = null;
+  document.getElementById('f-date').value = todayISO();
+  document.getElementById('f-client').value = '';
+  document.getElementById('f-temp').value = '';
+  document.getElementById('f-pluie-avant').value = '';
+  document.getElementById('f-pluie-apres').value = '';
+  document.getElementById('f-commentaire').value = '';
+  document.getElementById('f-suivi1-date').value = '';
+  document.getElementById('f-suivi1-note').value = '';
+  document.getElementById('f-suivi2-date').value = '';
+  document.getElementById('f-suivi2-note').value = '';
+  document.getElementById('f-avis-note').value = '';
+  document.getElementById('f-timing').value = '';
+  setSegVal('f-avis', 'Satisfait');
+  document.getElementById('btnSave').textContent = 'Enregistrer la fiche';
+}
+
+document.getElementById('btnReset').addEventListener('click', clearForm);
+
+async function saveEntry(){
+  const client = document.getElementById('f-client').value.trim();
+  if(!client){
+    showToast('Indiquez un client / libellé');
+    return;
+  }
+  const id = editingId || ('e' + Date.now());
+  const entry = {
+    id,
+    date: document.getElementById('f-date').value,
+    client,
+    timing: document.getElementById('f-timing').value.trim(),
+    temperature: document.getElementById('f-temp').value,
+    pluieAvant: document.getElementById('f-pluie-avant').value.trim(),
+    pluieApres: document.getElementById('f-pluie-apres').value.trim(),
+    commentaire: document.getElementById('f-commentaire').value.trim(),
+    suivi1Date: document.getElementById('f-suivi1-date').value,
+    suivi1Note: document.getElementById('f-suivi1-note').value.trim(),
+    suivi2Date: document.getElementById('f-suivi2-date').value,
+    suivi2Note: document.getElementById('f-suivi2-note').value.trim(),
+    avis: getSegVal('f-avis'),
+    avisNote: document.getElementById('f-avis-note').value.trim(),
+  };
+  try{
+    const res = await window.storage.set('entry:' + id, JSON.stringify(entry));
+    if(!res){
+      showToast('Erreur lors de l\'enregistrement');
+      return;
+    }
+    showToast(editingId ? 'Fiche mise à jour' : 'Fiche enregistrée');
+    clearForm();
+    await updateHeaderCount();
+  }catch(e){
+    console.error(e);
+    showToast('Erreur de sauvegarde');
+  }
+}
+document.getElementById('btnSave').addEventListener('click', saveEntry);
+
+async function getAllEntries(){
+  try{
+    const listRes = await window.storage.list('entry:');
+    if(!listRes || !listRes.keys) return [];
+    const entries = [];
+    for(const key of listRes.keys){
+      try{
+        const r = await window.storage.get(key);
+        if(r && r.value) entries.push(JSON.parse(r.value));
+      }catch(e){ /* skip missing */ }
+    }
+    entries.sort((a,b)=> (b.date||'').localeCompare(a.date||''));
+    return entries;
+  }catch(e){
+    console.error(e);
+    return [];
+  }
+}
+
+async function updateHeaderCount(){
+  const entries = await getAllEntries();
+  document.getElementById('headerCount').textContent = entries.length;
+  const statusEl = document.getElementById('syncStatus');
+  if(statusEl){
+    if(firebaseIsConfigured){
+      statusEl.textContent = '● Synchronisé — partagé entre appareils';
+      statusEl.style.color = '#7fd6c4';
+    } else {
+      statusEl.textContent = '○ Mode local — propre à cet appareil';
+      statusEl.style.color = '#e3b98a';
+    }
+  }
+  return entries;
+}
+
+function fmtDate(iso){
+  if(!iso) return '';
+  const [y,m,d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function avisColor(avis){
+  if(avis === 'Satisfait') return '#1f6f66';
+  if(avis === 'Insatisfait') return '#b64a3c';
+  return '#c47a1f';
+}
+
+async function renderList(filter){
+  const container = document.getElementById('listContainer');
+  container.innerHTML = '<p style="color:var(--muted);font-size:.85rem;">Chargement…</p>';
+  let entries = await getAllEntries();
+  document.getElementById('headerCount').textContent = entries.length;
+
+  if(filter){
+    const f = filter.toLowerCase();
+    entries = entries.filter(e => (e.client||'').toLowerCase().includes(f));
+  }
+
+  if(entries.length === 0){
+    container.innerHTML = `
+      <div class="empty">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 2C12 2 5 11 5 15.5C5 19.09 8.13 22 12 22C15.87 22 19 19.09 19 15.5C19 11 12 2 12 2Z" stroke="#6b7873" stroke-width="1.5"/></svg>
+        <p>Aucune fiche pour le moment.<br>Créez votre première intervention.</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = entries.map(e => `
+    <div class="list-item" data-id="${e.id}">
+      <div class="top">
+        <div class="client">${escapeHtml(e.client)}</div>
+        <div class="date">${fmtDate(e.date)}</div>
+      </div>
+      <div class="meta">
+        ${e.timing ? `<span>${escapeHtml(e.timing)}</span>` : ''}
+        ${e.temperature ? `<span>${escapeHtml(e.temperature)}°C</span>` : ''}
+        ${e.avis ? `<span style="color:${avisColor(e.avis)};font-weight:600;">${escapeHtml(e.avis)}</span>` : ''}
+      </div>
+      ${e.commentaire ? `<div class="comment">${escapeHtml(e.commentaire)}</div>` : ''}
+      <div class="actions">
+        <button class="edit">Modifier</button>
+        <button class="del">Supprimer</button>
+      </div>
+    </div>
+  `).join('');
+
+  container.querySelectorAll('.list-item').forEach(item=>{
+    const id = item.dataset.id;
+    item.querySelector('.edit').addEventListener('click', async ()=>{
+      const entries = await getAllEntries();
+      const e = entries.find(x=>x.id===id);
+      if(!e) return;
+      editingId = id;
+      document.getElementById('f-date').value = e.date || todayISO();
+      document.getElementById('f-client').value = e.client || '';
+      document.getElementById('f-temp').value = e.temperature || '';
+      document.getElementById('f-pluie-avant').value = e.pluieAvant || '';
+      document.getElementById('f-pluie-apres').value = e.pluieApres || '';
+      document.getElementById('f-commentaire').value = e.commentaire || '';
+      document.getElementById('f-suivi1-date').value = e.suivi1Date || '';
+      document.getElementById('f-suivi1-note').value = e.suivi1Note || '';
+      document.getElementById('f-suivi2-date').value = e.suivi2Date || '';
+      document.getElementById('f-suivi2-note').value = e.suivi2Note || '';
+      document.getElementById('f-avis-note').value = e.avisNote || '';
+      document.getElementById('f-timing').value = e.timing || '';
+      setSegVal('f-avis', e.avis || 'Satisfait');
+      document.getElementById('btnSave').textContent = 'Mettre à jour la fiche';
+      document.querySelector('nav.tabs button[data-tab="form"]').click();
+    });
+    item.querySelector('.del').addEventListener('click', async ()=>{
+      if(!confirm('Supprimer cette fiche ?')) return;
+      try{
+        await window.storage.delete('entry:' + id);
+        showToast('Fiche supprimée');
+        renderList(document.getElementById('search').value);
+      }catch(e){
+        showToast('Erreur lors de la suppression');
+      }
+    });
+  });
+}
+
+function escapeHtml(str){
+  return String(str||'').replace(/[&<>"']/g, m => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[m]));
+}
+
+document.getElementById('search').addEventListener('input', (e)=>{
+  renderList(e.target.value);
+});
+
+document.getElementById('btnExport').addEventListener('click', async ()=>{
+  const entries = await getAllEntries();
+  if(entries.length === 0){
+    showToast('Aucune donnée à exporter');
+    return;
+  }
+  const rows = entries.map(e => ({
+    'Date': fmtDate(e.date),
+    'Intervention': e.client,
+    'Température': e.temperature,
+    'Timing': e.timing,
+    'Pluie avant': e.pluieAvant,
+    'Pluie après': e.pluieApres,
+    'Commentaire': e.commentaire,
+    'Suivi 1': [fmtDate(e.suivi1Date), e.suivi1Note].filter(Boolean).join(' - '),
+    'Suivi 2': [fmtDate(e.suivi2Date), e.suivi2Note].filter(Boolean).join(' - '),
+    'Avis client': [e.avis, e.avisNote].filter(Boolean).join(' - '),
+  }));
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [
+    {wch:12},{wch:30},{wch:12},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20}
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Pulvérisations');
+  XLSX.writeFile(wb, 'pulverisations_export.xlsx');
+  showToast('Export généré');
+});
+
+document.getElementById('btnImport').addEventListener('click', async ()=>{
+  const existing = await getAllEntries();
+  const existingKeys = new Set(existing.map(e => (e.date||'') + '|' + (e.client||'').trim().toLowerCase()));
+  const toImport = SEED_DATA.filter(s => !existingKeys.has(s.date + '|' + s.client.trim().toLowerCase()));
+
+  if(toImport.length === 0){
+    showToast('Historique déjà importé');
+    return;
+  }
+  if(!confirm(`Importer ${toImport.length} fiche(s) de l'historique (avril 2023 - juillet 2026) ?\nSeuls la date et le libellé seront renseignés ; les autres champs resteront à compléter.`)){
+    return;
+  }
+  const btn = document.getElementById('btnImport');
+  btn.textContent = 'Import en cours…';
+  btn.disabled = true;
+  let count = 0;
+  for(const s of toImport){
+    const id = 'seed_' + s.date + '_' + count + '_' + Math.random().toString(36).slice(2,7);
+    const entry = {
+      id, date: s.date, client: s.client,
+      timing: '', temperature: '', pluieAvant: '', pluieApres: '',
+      commentaire: '', suivi1Date: '', suivi1Note: '',
+      suivi2Date: '', suivi2Note: '', avis: '', avisNote: '',
+    };
+    try{
+      await window.storage.set('entry:' + id, JSON.stringify(entry));
+      count++;
+    }catch(e){
+      console.error('import failed for', s, e);
+    }
+  }
+  btn.textContent = "⤴ Importer l'historique";
+  btn.disabled = false;
+  showToast(`${count} fiche(s) importée(s)`);
+  renderList(document.getElementById('search').value);
+  updateHeaderCount();
+});
+
+
+// --- Recherche rapide (accès direct à une fiche) ---
+const searchOverlay = document.getElementById('searchOverlay');
+const quickSearchInput = document.getElementById('quickSearch');
+const quickResults = document.getElementById('quickResults');
+
+function openQuickSearch(){
+  searchOverlay.classList.add('open');
+  quickSearchInput.value = '';
+  quickResults.innerHTML = '';
+  setTimeout(()=>quickSearchInput.focus(), 50);
+}
+function closeQuickSearch(){
+  searchOverlay.classList.remove('open');
+}
+document.getElementById('btnOpenSearch').addEventListener('click', openQuickSearch);
+document.getElementById('btnCloseSearch').addEventListener('click', closeQuickSearch);
+searchOverlay.addEventListener('click', (e)=>{
+  if(e.target === searchOverlay) closeQuickSearch();
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'Escape') closeQuickSearch();
+});
+
+function snippetFor(e, term){
+  const fields = [e.commentaire, e.timing, e.avisNote, e.pluieAvant, e.pluieApres];
+  const hit = fields.find(v => v && v.toLowerCase().includes(term));
+  return hit || '';
+}
+
+async function loadEntryIntoForm(e){
+  editingId = e.id;
+  document.getElementById('f-date').value = e.date || todayISO();
+  document.getElementById('f-client').value = e.client || '';
+  document.getElementById('f-temp').value = e.temperature || '';
+  document.getElementById('f-pluie-avant').value = e.pluieAvant || '';
+  document.getElementById('f-pluie-apres').value = e.pluieApres || '';
+  document.getElementById('f-commentaire').value = e.commentaire || '';
+  document.getElementById('f-suivi1-date').value = e.suivi1Date || '';
+  document.getElementById('f-suivi1-note').value = e.suivi1Note || '';
+  document.getElementById('f-suivi2-date').value = e.suivi2Date || '';
+  document.getElementById('f-suivi2-note').value = e.suivi2Note || '';
+  document.getElementById('f-avis-note').value = e.avisNote || '';
+  document.getElementById('f-timing').value = e.timing || '';
+  setSegVal('f-avis', e.avis || 'Satisfait');
+  document.getElementById('btnSave').textContent = 'Mettre à jour la fiche';
+  document.querySelector('nav.tabs button[data-tab="form"]').click();
+}
+
+let quickSearchTimer = null;
+quickSearchInput.addEventListener('input', ()=>{
+  clearTimeout(quickSearchTimer);
+  quickSearchTimer = setTimeout(runQuickSearch, 120);
+});
+
+async function runQuickSearch(){
+  const term = quickSearchInput.value.trim().toLowerCase();
+  if(term.length === 0){
+    quickResults.innerHTML = '';
+    return;
+  }
+  const entries = await getAllEntries();
+  const matches = entries.filter(e => {
+    return (e.client||'').toLowerCase().includes(term)
+      || (e.commentaire||'').toLowerCase().includes(term)
+      || (e.date||'').includes(term)
+      || fmtDate(e.date).includes(term)
+      || (e.timing||'').toLowerCase().includes(term)
+      || (e.avisNote||'').toLowerCase().includes(term);
+  }).slice(0, 30);
+
+  if(matches.length === 0){
+    quickResults.innerHTML = '<div class="qr-empty">Aucune fiche ne correspond.</div>';
+    return;
+  }
+
+  quickResults.innerHTML = matches.map(e => `
+    <button type="button" class="qr-item" data-id="${e.id}">
+      <div class="qr-top">
+        <span class="qr-client">${escapeHtml(e.client)}</span>
+        <span class="qr-date">${fmtDate(e.date)}</span>
+      </div>
+      <div class="qr-snippet">${escapeHtml(snippetFor(e, term))}</div>
+    </button>
+  `).join('');
+
+  quickResults.querySelectorAll('.qr-item').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      const id = btn.dataset.id;
+      const all = await getAllEntries();
+      const entry = all.find(x=>x.id===id);
+      if(!entry) return;
+      closeQuickSearch();
+      await loadEntryIntoForm(entry);
+    });
+  });
+}
+
+updateHeaderCount();
+</script>
+
+</body>
+</html>
