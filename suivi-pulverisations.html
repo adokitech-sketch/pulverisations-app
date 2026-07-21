@@ -377,6 +377,45 @@
     color:var(--muted);
     font-size:.85rem;
   }
+
+  .view-body{
+    overflow-y:auto;
+    padding:16px 18px;
+  }
+  .view-heading{
+    font-family:var(--font-display);
+    font-size:1.15rem;
+    font-weight:700;
+    margin-bottom:12px;
+    color:var(--ink);
+  }
+  .view-row{
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    padding:9px 0;
+    border-bottom:1px solid #f0f2ee;
+  }
+  .view-row:last-child{border-bottom:none;}
+  .view-label{
+    font-size:.7rem;
+    font-weight:700;
+    text-transform:uppercase;
+    letter-spacing:.5px;
+    color:var(--teal);
+  }
+  .view-value{
+    font-size:.92rem;
+    color:var(--ink);
+    white-space:pre-wrap;
+  }
+  .view-actions{
+    display:flex;
+    gap:10px;
+    padding:14px 16px;
+    border-top:1px solid var(--line);
+  }
+  .view-actions .btn{flex:1;}
 </style>
 </head>
 <body>
@@ -407,6 +446,20 @@
   </div>
 </div>
 
+<div id="viewOverlay" class="search-overlay">
+  <div class="search-panel">
+    <div class="search-panel-head">
+      <span style="font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);">Fiche (lecture seule)</span>
+      <button id="btnCloseView" aria-label="Fermer" style="margin-left:auto;">✕</button>
+    </div>
+    <div id="viewBody" class="view-body"></div>
+    <div class="view-actions">
+      <button class="btn btn-ghost" id="btnCloseView2">Fermer</button>
+      <button class="btn btn-primary" id="btnViewEdit">Modifier cette fiche</button>
+    </div>
+  </div>
+</div>
+
 <nav class="tabs">
   <button class="active" data-tab="form">Nouvelle fiche</button>
   <button data-tab="list">Historique</button>
@@ -424,6 +477,10 @@
       <div class="field">
         <label for="f-client">Client / libellé</label>
         <input type="text" id="f-client" placeholder="ex: Pulvérisation Mr Ravel">
+      </div>
+      <div class="field">
+        <label for="f-localisation">Localisation</label>
+        <input type="text" id="f-localisation" placeholder="ex: Carsac, Sarlat, Gourdon…">
       </div>
 
       <div class="field">
@@ -475,11 +532,16 @@
           <button type="button" data-val="Satisfait" class="sel">Satisfait</button>
           <button type="button" data-val="Mitigé">Mitigé</button>
           <button type="button" data-val="Insatisfait">Insatisfait</button>
+          <button type="button" data-val="En cours">En cours</button>
         </div>
       </div>
-      <div class="field" style="margin-bottom:0">
+      <div class="field">
         <input type="text" id="f-avis-note" placeholder="détail de l'avis (facultatif)">
       </div>
+      <label style="display:flex;align-items:center;gap:9px;cursor:pointer;margin-bottom:0;">
+        <input type="checkbox" id="f-avis-google" style="width:19px;height:19px;accent-color:var(--teal);flex:none;">
+        <span style="font-size:.88rem;color:var(--ink);">Avis Google laissé par le client</span>
+      </label>
     </div>
   </section>
 
@@ -684,6 +746,7 @@ function clearForm(){
   editingId = null;
   document.getElementById('f-date').value = todayISO();
   document.getElementById('f-client').value = '';
+  document.getElementById('f-localisation').value = '';
   document.getElementById('f-temp').value = '';
   document.getElementById('f-pluie-avant').value = '';
   document.getElementById('f-pluie-apres').value = '';
@@ -693,6 +756,7 @@ function clearForm(){
   document.getElementById('f-suivi2-date').value = '';
   document.getElementById('f-suivi2-note').value = '';
   document.getElementById('f-avis-note').value = '';
+  document.getElementById('f-avis-google').checked = false;
   document.getElementById('f-timing').value = '';
   setSegVal('f-avis', 'Satisfait');
   document.getElementById('btnSave').textContent = 'Enregistrer la fiche';
@@ -711,6 +775,7 @@ async function saveEntry(){
     id,
     date: document.getElementById('f-date').value,
     client,
+    localisation: document.getElementById('f-localisation').value.trim(),
     timing: document.getElementById('f-timing').value.trim(),
     temperature: document.getElementById('f-temp').value,
     pluieAvant: document.getElementById('f-pluie-avant').value.trim(),
@@ -722,6 +787,7 @@ async function saveEntry(){
     suivi2Note: document.getElementById('f-suivi2-note').value.trim(),
     avis: getSegVal('f-avis'),
     avisNote: document.getElementById('f-avis-note').value.trim(),
+    avisGoogle: document.getElementById('f-avis-google').checked,
   };
   try{
     const res = await window.storage.set('entry:' + id, JSON.stringify(entry));
@@ -789,6 +855,7 @@ function fmtDate(iso){
 function avisColor(avis){
   if(avis === 'Satisfait') return '#1f6f66';
   if(avis === 'Insatisfait') return '#b64a3c';
+  if(avis === 'En cours') return '#3e7cb1';
   return '#c47a1f';
 }
 
@@ -800,7 +867,10 @@ async function renderList(filter){
 
   if(filter){
     const f = filter.toLowerCase();
-    entries = entries.filter(e => (e.client||'').toLowerCase().includes(f));
+    entries = entries.filter(e =>
+      (e.client||'').toLowerCase().includes(f) ||
+      (e.localisation||'').toLowerCase().includes(f)
+    );
   }
 
   if(entries.length === 0){
@@ -819,12 +889,15 @@ async function renderList(filter){
         <div class="date">${fmtDate(e.date)}</div>
       </div>
       <div class="meta">
+        ${e.localisation ? `<span>📍 ${escapeHtml(e.localisation)}</span>` : ''}
         ${e.timing ? `<span>${escapeHtml(e.timing)}</span>` : ''}
         ${e.temperature ? `<span>${escapeHtml(e.temperature)}°C</span>` : ''}
         ${e.avis ? `<span style="color:${avisColor(e.avis)};font-weight:600;">${escapeHtml(e.avis)}</span>` : ''}
+        ${e.avisGoogle ? `<span>⭐ Avis Google</span>` : ''}
       </div>
       ${e.commentaire ? `<div class="comment">${escapeHtml(e.commentaire)}</div>` : ''}
       <div class="actions">
+        <button class="view">Voir</button>
         <button class="edit">Modifier</button>
         <button class="del">Supprimer</button>
       </div>
@@ -833,26 +906,17 @@ async function renderList(filter){
 
   container.querySelectorAll('.list-item').forEach(item=>{
     const id = item.dataset.id;
+    item.querySelector('.view').addEventListener('click', async ()=>{
+      const entries = await getAllEntries();
+      const e = entries.find(x=>x.id===id);
+      if(!e) return;
+      openViewOverlay(e);
+    });
     item.querySelector('.edit').addEventListener('click', async ()=>{
       const entries = await getAllEntries();
       const e = entries.find(x=>x.id===id);
       if(!e) return;
-      editingId = id;
-      document.getElementById('f-date').value = e.date || todayISO();
-      document.getElementById('f-client').value = e.client || '';
-      document.getElementById('f-temp').value = e.temperature || '';
-      document.getElementById('f-pluie-avant').value = e.pluieAvant || '';
-      document.getElementById('f-pluie-apres').value = e.pluieApres || '';
-      document.getElementById('f-commentaire').value = e.commentaire || '';
-      document.getElementById('f-suivi1-date').value = e.suivi1Date || '';
-      document.getElementById('f-suivi1-note').value = e.suivi1Note || '';
-      document.getElementById('f-suivi2-date').value = e.suivi2Date || '';
-      document.getElementById('f-suivi2-note').value = e.suivi2Note || '';
-      document.getElementById('f-avis-note').value = e.avisNote || '';
-      document.getElementById('f-timing').value = e.timing || '';
-      setSegVal('f-avis', e.avis || 'Satisfait');
-      document.getElementById('btnSave').textContent = 'Mettre à jour la fiche';
-      document.querySelector('nav.tabs button[data-tab="form"]').click();
+      await loadEntryIntoForm(e);
     });
     item.querySelector('.del').addEventListener('click', async ()=>{
       if(!confirm('Supprimer cette fiche ?')) return;
@@ -886,6 +950,7 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
   const rows = entries.map(e => ({
     'Date': fmtDate(e.date),
     'Intervention': e.client,
+    'Localisation': e.localisation,
     'Température': e.temperature,
     'Timing': e.timing,
     'Pluie avant': e.pluieAvant,
@@ -894,10 +959,11 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
     'Suivi 1': [fmtDate(e.suivi1Date), e.suivi1Note].filter(Boolean).join(' - '),
     'Suivi 2': [fmtDate(e.suivi2Date), e.suivi2Note].filter(Boolean).join(' - '),
     'Avis client': [e.avis, e.avisNote].filter(Boolean).join(' - '),
+    'Avis Google': e.avisGoogle ? 'Oui' : '',
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   ws['!cols'] = [
-    {wch:12},{wch:30},{wch:12},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20}
+    {wch:12},{wch:30},{wch:18},{wch:12},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20},{wch:12}
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Pulvérisations');
@@ -968,7 +1034,7 @@ document.addEventListener('keydown', (e)=>{
 });
 
 function snippetFor(e, term){
-  const fields = [e.commentaire, e.timing, e.avisNote, e.pluieAvant, e.pluieApres];
+  const fields = [e.commentaire, e.timing, e.avisNote, e.pluieAvant, e.pluieApres, e.localisation];
   const hit = fields.find(v => v && v.toLowerCase().includes(term));
   return hit || '';
 }
@@ -977,6 +1043,7 @@ async function loadEntryIntoForm(e){
   editingId = e.id;
   document.getElementById('f-date').value = e.date || todayISO();
   document.getElementById('f-client').value = e.client || '';
+  document.getElementById('f-localisation').value = e.localisation || '';
   document.getElementById('f-temp').value = e.temperature || '';
   document.getElementById('f-pluie-avant').value = e.pluieAvant || '';
   document.getElementById('f-pluie-apres').value = e.pluieApres || '';
@@ -986,11 +1053,57 @@ async function loadEntryIntoForm(e){
   document.getElementById('f-suivi2-date').value = e.suivi2Date || '';
   document.getElementById('f-suivi2-note').value = e.suivi2Note || '';
   document.getElementById('f-avis-note').value = e.avisNote || '';
+  document.getElementById('f-avis-google').checked = !!e.avisGoogle;
   document.getElementById('f-timing').value = e.timing || '';
   setSegVal('f-avis', e.avis || 'Satisfait');
   document.getElementById('btnSave').textContent = 'Mettre à jour la fiche';
   document.querySelector('nav.tabs button[data-tab="form"]').click();
 }
+
+// --- Mode lecture seule (voir une fiche sans risque de la modifier) ---
+const viewOverlay = document.getElementById('viewOverlay');
+let viewingEntry = null;
+
+function viewRow(label, value){
+  if(!value) return '';
+  return `<div class="view-row"><span class="view-label">${escapeHtml(label)}</span><span class="view-value">${escapeHtml(value)}</span></div>`;
+}
+
+function openViewOverlay(entry){
+  viewingEntry = entry;
+  const body = document.getElementById('viewBody');
+  body.innerHTML = `
+    <div class="view-heading">${escapeHtml(entry.client || '')}</div>
+    ${viewRow('Date', fmtDate(entry.date))}
+    ${viewRow('Localisation', entry.localisation)}
+    ${viewRow('Timing / horaires', entry.timing)}
+    ${viewRow('Température', entry.temperature ? entry.temperature + '°C' : '')}
+    ${viewRow('Pluie avant', entry.pluieAvant)}
+    ${viewRow('Pluie après', entry.pluieApres)}
+    ${viewRow('Commentaire', entry.commentaire)}
+    ${viewRow('Suivi 1', [fmtDate(entry.suivi1Date), entry.suivi1Note].filter(Boolean).join(' — '))}
+    ${viewRow('Suivi 2', [fmtDate(entry.suivi2Date), entry.suivi2Note].filter(Boolean).join(' — '))}
+    ${viewRow('Avis client', [entry.avis, entry.avisNote].filter(Boolean).join(' — '))}
+    ${viewRow('Avis Google', entry.avisGoogle ? '⭐ Oui' : '')}
+  `;
+  viewOverlay.classList.add('open');
+}
+function closeViewOverlay(){
+  viewOverlay.classList.remove('open');
+  viewingEntry = null;
+}
+document.getElementById('btnCloseView').addEventListener('click', closeViewOverlay);
+document.getElementById('btnCloseView2').addEventListener('click', closeViewOverlay);
+viewOverlay.addEventListener('click', (e)=>{
+  if(e.target === viewOverlay) closeViewOverlay();
+});
+document.getElementById('btnViewEdit').addEventListener('click', async ()=>{
+  if(!viewingEntry) return;
+  const entry = viewingEntry;
+  closeViewOverlay();
+  await loadEntryIntoForm(entry);
+});
+
 
 let quickSearchTimer = null;
 quickSearchInput.addEventListener('input', ()=>{
@@ -1007,6 +1120,7 @@ async function runQuickSearch(){
   const entries = await getAllEntries();
   const matches = entries.filter(e => {
     return (e.client||'').toLowerCase().includes(term)
+      || (e.localisation||'').toLowerCase().includes(term)
       || (e.commentaire||'').toLowerCase().includes(term)
       || (e.date||'').includes(term)
       || fmtDate(e.date).includes(term)
@@ -1025,7 +1139,7 @@ async function runQuickSearch(){
         <span class="qr-client">${escapeHtml(e.client)}</span>
         <span class="qr-date">${fmtDate(e.date)}</span>
       </div>
-      <div class="qr-snippet">${escapeHtml(snippetFor(e, term))}</div>
+      <div class="qr-snippet">${escapeHtml(e.localisation ? '📍 ' + e.localisation : snippetFor(e, term))}</div>
     </button>
   `).join('');
 
@@ -1036,7 +1150,7 @@ async function runQuickSearch(){
       const entry = all.find(x=>x.id===id);
       if(!entry) return;
       closeQuickSearch();
-      await loadEntryIntoForm(entry);
+      openViewOverlay(entry);
     });
   });
 }
