@@ -667,7 +667,8 @@ window.storage = firebaseIsConfigured ? {
     // Récupère tous les documents en une seule requête (bien plus rapide
     // que 184 lectures individuelles).
     const snap = await db.collection('entries').get();
-    return snap.docs.map(d => d.data());
+    // l'identifiant réel est celui du document (fiabilise les fiches créées par Make)
+    return snap.docs.map(d => Object.assign({}, d.data(), {id: d.id}));
   },
   async set(key, value){
     const id = key.replace('entry:', '');
