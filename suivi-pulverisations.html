@@ -483,13 +483,13 @@
       <div class="field">
         <label>Statut</label>
         <div class="segmented" id="f-statut">
-          <button type="button" data-val="À planifier">À planifier</button>
+          <button type="button" data-val="Devis">Devis</button>
           <button type="button" data-val="Planifiée">Planifiée</button>
           <button type="button" data-val="Réalisée" class="sel">Réalisée</button>
         </div>
       </div>
       <div class="field">
-        <label for="f-date">Date <span style="font-weight:400;color:var(--muted)">(peut rester vide si « À planifier »)</span></label>
+        <label for="f-date">Date <span style="font-weight:400;color:var(--muted)">(peut rester vide pour un devis ou une intervention planifiée sans date)</span></label>
         <input type="date" id="f-date">
       </div>
       <div class="field">
@@ -764,7 +764,7 @@ wireSegmented('f-statut');
 // passer en « Réalisée » sans date : propose la date du jour
 document.querySelectorAll('#f-statut button').forEach(b => b.addEventListener('click', () => {
   const d = document.getElementById('f-date');
-  if(b.dataset.val !== 'À planifier' && !d.value) d.value = todayISO();
+  if(b.dataset.val === 'Réalisée' && !d.value) d.value = todayISO();
 }));
 
 function getSegVal(id){
@@ -819,8 +819,8 @@ async function saveEntry(){
   }
   const statut = getSegVal('f-statut') || 'Réalisée';
   const dateVal = document.getElementById('f-date').value;
-  if(!dateVal && statut !== 'À planifier'){
-    showToast('Indiquez une date (ou choisissez « À planifier »)');
+  if(!dateVal && statut === 'Réalisée'){
+    showToast('Indiquez la date de réalisation');
     return;
   }
   const id = editingId || ('e' + Date.now());
@@ -941,6 +941,7 @@ function avisColor(avis){
   return '#c47a1f';
 }
 
+const stNorm = e => (e.statut === 'À planifier' ? 'Devis' : (e.statut || 'Réalisée'));
 let statutFilter = 'all';
 async function renderList(filter){
   const container = document.getElementById('listContainer');
@@ -948,11 +949,11 @@ async function renderList(filter){
   let entries = await getAllEntries();
   document.getElementById('headerCount').textContent = entries.length;
 
-  const stOf = e => e.statut || 'Réalisée';
-  const counts = {all: entries.length, 'À planifier':0, 'Planifiée':0, 'Réalisée':0};
+  const stOf = stNorm;
+  const counts = {all: entries.length, 'Devis':0, 'Planifiée':0, 'Réalisée':0};
   entries.forEach(e => counts[stOf(e)]++);
   const chipsEl = document.getElementById('statutChips');
-  chipsEl.innerHTML = [['all','Toutes'],['À planifier','À planifier'],['Planifiée','Planifiées'],['Réalisée','Réalisées']]
+  chipsEl.innerHTML = [['all','Toutes'],['Devis','Devis'],['Planifiée','Planifiées'],['Réalisée','Réalisées']]
     .map(([v,l]) => `<button type="button" data-val="${v}" class="${statutFilter===v?'sel':''}">${l} (${counts[v]})</button>`).join('');
   chipsEl.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
     statutFilter = b.dataset.val;
@@ -984,8 +985,8 @@ async function renderList(filter){
         <div class="date">${e.date ? fmtDate(e.date) : 'Date à définir'}</div>
       </div>
       <div class="meta">
-        ${e.statut === 'À planifier' ? `<span class="statut-badge st-aplanifier">À planifier</span>` : ''}
-        ${e.statut === 'Planifiée' ? `<span class="statut-badge st-planifiee">Planifiée</span>` : ''}
+        ${stOf(e) === 'Devis' ? `<span class="statut-badge st-aplanifier">Devis</span>` : ''}
+        ${stOf(e) === 'Planifiée' ? `<span class="statut-badge st-planifiee">Planifiée</span>` : ''}
         ${e.localisation ? `<span>📍 ${escapeHtml(e.localisation)}</span>` : ''}
         ${e.timing ? `<span>${escapeHtml(e.timing)}</span>` : ''}
         ${e.temperature ? `<span>${escapeHtml(e.temperature)}°C</span>` : ''}
@@ -1046,7 +1047,7 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
   }
   const rows = entries.map(e => ({
     'Date': fmtDate(e.date),
-    'Statut': e.statut || 'Réalisée',
+    'Statut': stNorm(e),
     'Intervention': e.client,
     'Localisation': e.localisation,
     'Température': e.temperature,
@@ -1220,8 +1221,8 @@ function snippetFor(e, term){
 
 async function loadEntryIntoForm(e){
   editingId = e.id;
-  setSegVal('f-statut', e.statut || 'Réalisée');
-  document.getElementById('f-date').value = e.date || ((e.statut === 'À planifier') ? '' : todayISO());
+  setSegVal('f-statut', stNorm(e));
+  document.getElementById('f-date').value = e.date || ((stNorm(e) === 'Réalisée') ? todayISO() : '');
   document.getElementById('f-client').value = e.client || '';
   document.getElementById('f-localisation').value = e.localisation || '';
   document.getElementById('f-temp').value = e.temperature || '';
@@ -1257,7 +1258,7 @@ function openViewOverlay(entry){
   const body = document.getElementById('viewBody');
   body.innerHTML = `
     <div class="view-heading">${escapeHtml(entry.client || 'Sans nom')}</div>
-    ${viewRow('Statut', entry.statut || 'Réalisée')}
+    ${viewRow('Statut', stNorm(entry))}
     ${viewRow('Date', fmtDate(entry.date))}
     ${viewRow('Localisation', entry.localisation)}
     ${viewRow('Timing / horaires', entry.timing)}
