@@ -247,6 +247,12 @@
   .empty svg{width:52px;height:52px;margin-bottom:14px;opacity:.5;}
   .empty p{font-size:.88rem;margin:0;}
 
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;}
+  .chips button{border:1px solid var(--line,#d5dcd8);background:#fff;border-radius:999px;padding:6px 12px;font-size:.82rem;color:inherit;cursor:pointer;}
+  .chips button.sel{background:#1f6f54;border-color:#1f6f54;color:#fff;}
+  .statut-badge{font-weight:600;padding:1px 8px;border-radius:999px;font-size:.75rem;}
+  .st-aplanifier{background:#fdecc8;color:#8a5a00;}
+  .st-planifiee{background:#dbeafe;color:#1e4f8f;}
   .searchbar{
     margin-bottom:14px;
   }
@@ -475,7 +481,15 @@
     <div class="card">
       <p class="section-title" style="margin-top:0">Intervention</p>
       <div class="field">
-        <label for="f-date">Date</label>
+        <label>Statut</label>
+        <div class="segmented" id="f-statut">
+          <button type="button" data-val="À planifier">À planifier</button>
+          <button type="button" data-val="Planifiée">Planifiée</button>
+          <button type="button" data-val="Réalisée" class="sel">Réalisée</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-date">Date <span style="font-weight:400;color:var(--muted)">(peut rester vide si « À planifier »)</span></label>
         <input type="date" id="f-date">
       </div>
       <div class="field">
@@ -570,6 +584,7 @@
     <div class="searchbar">
       <input type="text" id="search" placeholder="Rechercher un client…">
     </div>
+    <div class="chips" id="statutChips"></div>
     <div class="export-row">
       <button class="btn btn-ghost" id="btnExport">⬇ Exporter en Excel</button>
       <button class="btn btn-ghost" id="btnImport">⤴ Importer l'historique</button>
@@ -745,6 +760,12 @@ function wireSegmented(id){
   });
 }
 wireSegmented('f-avis');
+wireSegmented('f-statut');
+// passer en « Réalisée » sans date : propose la date du jour
+document.querySelectorAll('#f-statut button').forEach(b => b.addEventListener('click', () => {
+  const d = document.getElementById('f-date');
+  if(b.dataset.val !== 'À planifier' && !d.value) d.value = todayISO();
+}));
 
 function getSegVal(id){
   const sel = document.querySelector('#'+id+' button.sel');
@@ -766,6 +787,7 @@ function showToast(msg){
 
 function clearForm(){
   editingId = null;
+  setSegVal('f-statut', 'Réalisée');
   document.getElementById('f-date').value = todayISO();
   document.getElementById('f-client').value = '';
   document.getElementById('f-localisation').value = '';
@@ -795,10 +817,17 @@ async function saveEntry(){
     showToast('Indiquez un client / libellé');
     return;
   }
+  const statut = getSegVal('f-statut') || 'Réalisée';
+  const dateVal = document.getElementById('f-date').value;
+  if(!dateVal && statut !== 'À planifier'){
+    showToast('Indiquez une date (ou choisissez « À planifier »)');
+    return;
+  }
   const id = editingId || ('e' + Date.now());
   const entry = {
     id,
-    date: document.getElementById('f-date').value,
+    statut,
+    date: dateVal,
     client,
     localisation: harmonizeLoc(document.getElementById('f-localisation').value.trim()),
     timing: document.getElementById('f-timing').value.trim(),
@@ -850,7 +879,7 @@ async function getAllEntries(){
         }
       }
     }
-    entries.sort((a,b)=> (b.date||'').localeCompare(a.date||''));
+    entries.sort((a,b)=> (!a.date && b.date) ? -1 : (a.date && !b.date) ? 1 : (b.date||'').localeCompare(a.date||''));
     return entries;
   }catch(e){
     console.error(e);
@@ -912,11 +941,24 @@ function avisColor(avis){
   return '#c47a1f';
 }
 
+let statutFilter = 'all';
 async function renderList(filter){
   const container = document.getElementById('listContainer');
   container.innerHTML = '<p style="color:var(--muted);font-size:.85rem;">Chargement…</p>';
   let entries = await getAllEntries();
   document.getElementById('headerCount').textContent = entries.length;
+
+  const stOf = e => e.statut || 'Réalisée';
+  const counts = {all: entries.length, 'À planifier':0, 'Planifiée':0, 'Réalisée':0};
+  entries.forEach(e => counts[stOf(e)]++);
+  const chipsEl = document.getElementById('statutChips');
+  chipsEl.innerHTML = [['all','Toutes'],['À planifier','À planifier'],['Planifiée','Planifiées'],['Réalisée','Réalisées']]
+    .map(([v,l]) => `<button type="button" data-val="${v}" class="${statutFilter===v?'sel':''}">${l} (${counts[v]})</button>`).join('');
+  chipsEl.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    statutFilter = b.dataset.val;
+    renderList(document.getElementById('search').value);
+  }));
+  if(statutFilter !== 'all') entries = entries.filter(e => stOf(e) === statutFilter);
 
   if(filter){
     const f = filter.toLowerCase();
@@ -939,9 +981,11 @@ async function renderList(filter){
     <div class="list-item" data-id="${e.id}">
       <div class="top">
         <div class="client">${escapeHtml(e.client)}</div>
-        <div class="date">${fmtDate(e.date)}</div>
+        <div class="date">${e.date ? fmtDate(e.date) : 'Date à définir'}</div>
       </div>
       <div class="meta">
+        ${e.statut === 'À planifier' ? `<span class="statut-badge st-aplanifier">À planifier</span>` : ''}
+        ${e.statut === 'Planifiée' ? `<span class="statut-badge st-planifiee">Planifiée</span>` : ''}
         ${e.localisation ? `<span>📍 ${escapeHtml(e.localisation)}</span>` : ''}
         ${e.timing ? `<span>${escapeHtml(e.timing)}</span>` : ''}
         ${e.temperature ? `<span>${escapeHtml(e.temperature)}°C</span>` : ''}
@@ -1002,6 +1046,7 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
   }
   const rows = entries.map(e => ({
     'Date': fmtDate(e.date),
+    'Statut': e.statut || 'Réalisée',
     'Intervention': e.client,
     'Localisation': e.localisation,
     'Température': e.temperature,
@@ -1019,7 +1064,7 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   ws['!cols'] = [
-    {wch:12},{wch:30},{wch:18},{wch:12},{wch:18},{wch:18},{wch:16},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20},{wch:12}
+    {wch:12},{wch:12},{wch:30},{wch:18},{wch:12},{wch:18},{wch:18},{wch:16},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20},{wch:12}
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Pulvérisations');
@@ -1175,7 +1220,8 @@ function snippetFor(e, term){
 
 async function loadEntryIntoForm(e){
   editingId = e.id;
-  document.getElementById('f-date').value = e.date || todayISO();
+  setSegVal('f-statut', e.statut || 'Réalisée');
+  document.getElementById('f-date').value = e.date || ((e.statut === 'À planifier') ? '' : todayISO());
   document.getElementById('f-client').value = e.client || '';
   document.getElementById('f-localisation').value = e.localisation || '';
   document.getElementById('f-temp').value = e.temperature || '';
@@ -1211,6 +1257,7 @@ function openViewOverlay(entry){
   const body = document.getElementById('viewBody');
   body.innerHTML = `
     <div class="view-heading">${escapeHtml(entry.client || 'Sans nom')}</div>
+    ${viewRow('Statut', entry.statut || 'Réalisée')}
     ${viewRow('Date', fmtDate(entry.date))}
     ${viewRow('Localisation', entry.localisation)}
     ${viewRow('Timing / horaires', entry.timing)}
