@@ -527,6 +527,10 @@
           <input type="number" id="f-surf-sols" placeholder="m²" step="any" min="0" inputmode="decimal">
         </div>
       </div>
+      <div class="field">
+        <label for="f-heures-mo">Heures de main-d'œuvre (h)</label>
+        <input type="number" id="f-heures-mo" placeholder="ex: 7" step="any" min="0" inputmode="decimal">
+      </div>
 
       <p class="section-title">Conditions météo</p>
       <div class="grid2">
@@ -795,6 +799,8 @@ function clearForm(){
   document.getElementById('f-surf-toiture').value = '';
   document.getElementById('f-surf-facades').value = '';
   document.getElementById('f-surf-sols').value = '';
+  document.getElementById('f-heures-mo').value = '';
+  window.__devisKeep = null;
   document.getElementById('f-pluie-avant').value = '';
   document.getElementById('f-pluie-apres').value = '';
   document.getElementById('f-commentaire').value = '';
@@ -835,6 +841,10 @@ async function saveEntry(){
     surfToiture: document.getElementById('f-surf-toiture').value,
     surfFacades: document.getElementById('f-surf-facades').value,
     surfSols: document.getElementById('f-surf-sols').value,
+    heuresMO: document.getElementById('f-heures-mo').value,
+    // conservés tels quels si la fiche vient d'un devis Axonaut
+    lignesDevis: (window.__devisKeep && window.__devisKeep.lignesDevis) || '',
+    devisParsed: (window.__devisKeep && window.__devisKeep.devisParsed) || false,
     pluieAvant: document.getElementById('f-pluie-avant').value.trim(),
     pluieApres: document.getElementById('f-pluie-apres').value.trim(),
     commentaire: document.getElementById('f-commentaire').value.trim(),
@@ -911,8 +921,49 @@ function harmonizeLoc(v){
   return knownLocs[normTxt(c)] || c;
 }
 
+// --- Lecture des lignes de devis (fiches créées automatiquement depuis Axonaut) ---
+// lignesDevis = "nom|quantité|unité;;nom|quantité|unité;;…"
+function parseDevisLines(txt){
+  const out = {toit:0, facade:0, sol:0, heures:0};
+  String(txt||'').split(';;').forEach(row => {
+    const [name, q, unit] = row.split('|');
+    if(!name) return;
+    const n = normTxt(name);
+    const qty = parseFloat(String(q||'').replace(',', '.')) || 0;
+    const u = (unit||'').trim().toLowerCase();
+    if(n.startsWith('taux horaire') || u === 'h'){ out.heures += qty; return; }
+    if(!/m/.test(u)) return;
+    if(n.includes('toiture')) out.toit += qty;
+    else if(n.includes('facade')) out.facade += qty;
+    else if(n.includes('dallage') || /\bsols?\b/.test(n)) out.sol += qty;
+  });
+  return out;
+}
+let parsingDevis = false;
+async function autoParseDevis(entries){
+  if(parsingDevis) return;
+  const todo = entries.filter(e => e.lignesDevis && !e.devisParsed);
+  if(!todo.length) return;
+  parsingDevis = true;
+  try{
+    for(const e of todo){
+      const r = parseDevisLines(e.lignesDevis);
+      const upd = Object.assign({}, e, {devisParsed:true});
+      const fmt = v => v ? String(Math.round(v*100)/100) : '';
+      if(!upd.surfToiture) upd.surfToiture = fmt(r.toit);
+      if(!upd.surfFacades) upd.surfFacades = fmt(r.facade);
+      if(!upd.surfSols) upd.surfSols = fmt(r.sol);
+      if(!upd.heuresMO) upd.heuresMO = fmt(r.heures);
+      await window.storage.set('entry:' + e.id, JSON.stringify(upd));
+      Object.assign(e, upd);
+    }
+  }catch(err){ console.error('autoParseDevis', err); }
+  parsingDevis = false;
+}
+
 async function updateHeaderCount(){
   const entries = await getAllEntries();
+  await autoParseDevis(entries);
   refreshLocSuggestions(entries);
   document.getElementById('headerCount').textContent = entries.length;
   const statusEl = document.getElementById('syncStatus');
@@ -1054,6 +1105,7 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
     'Surface toiture (m²)': e.surfToiture,
     'Surface façades (m²)': e.surfFacades,
     'Surface sols (m²)': e.surfSols,
+    'Heures MO (h)': e.heuresMO,
     'Timing': e.timing,
     'Pluie avant': e.pluieAvant,
     'Pluie après': e.pluieApres,
@@ -1065,7 +1117,7 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   ws['!cols'] = [
-    {wch:12},{wch:12},{wch:30},{wch:18},{wch:12},{wch:18},{wch:18},{wch:16},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20},{wch:12}
+    {wch:12},{wch:12},{wch:30},{wch:18},{wch:12},{wch:18},{wch:18},{wch:16},{wch:12},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20},{wch:12}
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Pulvérisations');
@@ -1229,6 +1281,8 @@ async function loadEntryIntoForm(e){
   document.getElementById('f-surf-toiture').value = e.surfToiture || '';
   document.getElementById('f-surf-facades').value = e.surfFacades || '';
   document.getElementById('f-surf-sols').value = e.surfSols || '';
+  document.getElementById('f-heures-mo').value = e.heuresMO || '';
+  window.__devisKeep = {lignesDevis: e.lignesDevis || '', devisParsed: !!e.devisParsed};
   document.getElementById('f-pluie-avant').value = e.pluieAvant || '';
   document.getElementById('f-pluie-apres').value = e.pluieApres || '';
   document.getElementById('f-commentaire').value = e.commentaire || '';
@@ -1266,6 +1320,7 @@ function openViewOverlay(entry){
     ${viewRow('Surface toiture', entry.surfToiture ? entry.surfToiture + ' m²' : '')}
     ${viewRow('Surface façades', entry.surfFacades ? entry.surfFacades + ' m²' : '')}
     ${viewRow('Surface sols', entry.surfSols ? entry.surfSols + ' m²' : '')}
+    ${viewRow('Heures de main-d\'œuvre', entry.heuresMO ? entry.heuresMO + ' h' : '')}
     ${viewRow('Pluie avant', entry.pluieAvant)}
     ${viewRow('Pluie après', entry.pluieApres)}
     ${viewRow('Commentaire', entry.commentaire)}
