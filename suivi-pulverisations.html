@@ -497,6 +497,22 @@
         <input type="number" id="f-temp" placeholder="ex: 18" step="0.5">
       </div>
 
+      <p class="section-title">Surfaces traitées (m²)</p>
+      <div class="grid2" style="grid-template-columns:1fr 1fr 1fr;">
+        <div class="field">
+          <label for="f-surf-toiture">Toiture</label>
+          <input type="number" id="f-surf-toiture" placeholder="m²" step="any" min="0" inputmode="decimal">
+        </div>
+        <div class="field">
+          <label for="f-surf-facades">Façades</label>
+          <input type="number" id="f-surf-facades" placeholder="m²" step="any" min="0" inputmode="decimal">
+        </div>
+        <div class="field">
+          <label for="f-surf-sols">Sols</label>
+          <input type="number" id="f-surf-sols" placeholder="m²" step="any" min="0" inputmode="decimal">
+        </div>
+      </div>
+
       <p class="section-title">Conditions météo</p>
       <div class="grid2">
         <div class="field">
@@ -533,10 +549,10 @@
       <p class="section-title">Avis client</p>
       <div class="field">
         <div class="segmented" id="f-avis">
-          <button type="button" data-val="Satisfait" class="sel">Satisfait</button>
+          <button type="button" data-val="Satisfait">Satisfait</button>
           <button type="button" data-val="Mitigé">Mitigé</button>
           <button type="button" data-val="Insatisfait">Insatisfait</button>
-          <button type="button" data-val="En cours">En cours</button>
+          <button type="button" data-val="En cours" class="sel">En cours</button>
         </div>
       </div>
       <div class="field">
@@ -752,6 +768,9 @@ function clearForm(){
   document.getElementById('f-client').value = '';
   document.getElementById('f-localisation').value = '';
   document.getElementById('f-temp').value = '';
+  document.getElementById('f-surf-toiture').value = '';
+  document.getElementById('f-surf-facades').value = '';
+  document.getElementById('f-surf-sols').value = '';
   document.getElementById('f-pluie-avant').value = '';
   document.getElementById('f-pluie-apres').value = '';
   document.getElementById('f-commentaire').value = '';
@@ -762,7 +781,7 @@ function clearForm(){
   document.getElementById('f-avis-note').value = '';
   document.getElementById('f-avis-google').checked = false;
   document.getElementById('f-timing').value = '';
-  setSegVal('f-avis', 'Satisfait');
+  setSegVal('f-avis', 'En cours');
   document.getElementById('btnSave').textContent = 'Enregistrer la fiche';
 }
 
@@ -782,6 +801,9 @@ async function saveEntry(){
     localisation: document.getElementById('f-localisation').value.trim(),
     timing: document.getElementById('f-timing').value.trim(),
     temperature: document.getElementById('f-temp').value,
+    surfToiture: document.getElementById('f-surf-toiture').value,
+    surfFacades: document.getElementById('f-surf-facades').value,
+    surfSols: document.getElementById('f-surf-sols').value,
     pluieAvant: document.getElementById('f-pluie-avant').value.trim(),
     pluieApres: document.getElementById('f-pluie-apres').value.trim(),
     commentaire: document.getElementById('f-commentaire').value.trim(),
@@ -956,6 +978,9 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
     'Intervention': e.client,
     'Localisation': e.localisation,
     'Température': e.temperature,
+    'Surface toiture (m²)': e.surfToiture,
+    'Surface façades (m²)': e.surfFacades,
+    'Surface sols (m²)': e.surfSols,
     'Timing': e.timing,
     'Pluie avant': e.pluieAvant,
     'Pluie après': e.pluieApres,
@@ -967,7 +992,7 @@ document.getElementById('btnExport').addEventListener('click', async ()=>{
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
   ws['!cols'] = [
-    {wch:12},{wch:30},{wch:18},{wch:12},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20},{wch:12}
+    {wch:12},{wch:30},{wch:18},{wch:12},{wch:18},{wch:18},{wch:16},{wch:14},{wch:16},{wch:16},{wch:30},{wch:20},{wch:20},{wch:20},{wch:12}
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Pulvérisations');
@@ -1049,6 +1074,9 @@ async function loadEntryIntoForm(e){
   document.getElementById('f-client').value = e.client || '';
   document.getElementById('f-localisation').value = e.localisation || '';
   document.getElementById('f-temp').value = e.temperature || '';
+  document.getElementById('f-surf-toiture').value = e.surfToiture || '';
+  document.getElementById('f-surf-facades').value = e.surfFacades || '';
+  document.getElementById('f-surf-sols').value = e.surfSols || '';
   document.getElementById('f-pluie-avant').value = e.pluieAvant || '';
   document.getElementById('f-pluie-apres').value = e.pluieApres || '';
   document.getElementById('f-commentaire').value = e.commentaire || '';
@@ -1059,7 +1087,7 @@ async function loadEntryIntoForm(e){
   document.getElementById('f-avis-note').value = e.avisNote || '';
   document.getElementById('f-avis-google').checked = !!e.avisGoogle;
   document.getElementById('f-timing').value = e.timing || '';
-  setSegVal('f-avis', e.avis || 'Satisfait');
+  setSegVal('f-avis', e.avis || 'En cours');
   document.getElementById('btnSave').textContent = 'Mettre à jour la fiche';
   document.querySelector('nav.tabs button[data-tab="form"]').click();
 }
@@ -1082,6 +1110,9 @@ function openViewOverlay(entry){
     ${viewRow('Localisation', entry.localisation)}
     ${viewRow('Timing / horaires', entry.timing)}
     ${viewRow('Température', entry.temperature ? entry.temperature + '°C' : '')}
+    ${viewRow('Surface toiture', entry.surfToiture ? entry.surfToiture + ' m²' : '')}
+    ${viewRow('Surface façades', entry.surfFacades ? entry.surfFacades + ' m²' : '')}
+    ${viewRow('Surface sols', entry.surfSols ? entry.surfSols + ' m²' : '')}
     ${viewRow('Pluie avant', entry.pluieAvant)}
     ${viewRow('Pluie après', entry.pluieApres)}
     ${viewRow('Commentaire', entry.commentaire)}
