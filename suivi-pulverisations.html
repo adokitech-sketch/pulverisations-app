@@ -845,7 +845,7 @@ async function saveEntry(){
     heuresMO: document.getElementById('f-heures-mo').value,
     // conservés tels quels si la fiche vient d'un devis Axonaut
     lignesDevis: (window.__devisKeep && window.__devisKeep.lignesDevis) || '',
-    devisParsed: (window.__devisKeep && window.__devisKeep.devisParsed) || false,
+    devisParsed: (window.__devisKeep && window.__devisKeep.devisParsed) || 0,
     pluieAvant: document.getElementById('f-pluie-avant').value.trim(),
     pluieApres: document.getElementById('f-pluie-apres').value.trim(),
     commentaire: document.getElementById('f-commentaire').value.trim(),
@@ -933,7 +933,8 @@ function parseDevisLines(txt){
     const qty = parseFloat(String(q||'').replace(',', '.')) || 0;
     const u = (unit||'').trim().toLowerCase();
     if(n.startsWith('taux horaire') || u === 'h'){ out.heures += qty; return; }
-    if(!/m/.test(u)) return;
+    // unité attendue : m² / m2 ; si l'unité est vide, on se fie au libellé « Pulvérisation… »
+    if(u ? !/^m/.test(u) : !n.includes('pulverisation')) return;
     if(n.includes('toiture')) out.toit += qty;
     else if(n.includes('facade')) out.facade += qty;
     else if(n.includes('dallage') || /\bsols?\b/.test(n)) out.sol += qty;
@@ -943,13 +944,13 @@ function parseDevisLines(txt){
 let parsingDevis = false;
 async function autoParseDevis(entries){
   if(parsingDevis) return;
-  const todo = entries.filter(e => e.lignesDevis && !e.devisParsed);
+  const todo = entries.filter(e => e.lignesDevis && e.devisParsed !== 2);
   if(!todo.length) return;
   parsingDevis = true;
   try{
     for(const e of todo){
       const r = parseDevisLines(e.lignesDevis);
-      const upd = Object.assign({}, e, {devisParsed:true});
+      const upd = Object.assign({}, e, {devisParsed:2});
       const fmt = v => v ? String(Math.round(v*100)/100) : '';
       if(!upd.surfToiture) upd.surfToiture = fmt(r.toit);
       if(!upd.surfFacades) upd.surfFacades = fmt(r.facade);
@@ -1041,6 +1042,10 @@ async function renderList(filter){
         ${stOf(e) === 'Planifiée' ? `<span class="statut-badge st-planifiee">Planifiée</span>` : ''}
         ${e.localisation ? `<span>📍 ${escapeHtml(e.localisation)}</span>` : ''}
         ${e.timing ? `<span>${escapeHtml(e.timing)}</span>` : ''}
+        ${e.surfToiture ? `<span>🏠 ${escapeHtml(e.surfToiture)} m² toit</span>` : ''}
+        ${e.surfFacades ? `<span>🧱 ${escapeHtml(e.surfFacades)} m² façades</span>` : ''}
+        ${e.surfSols ? `<span>▫️ ${escapeHtml(e.surfSols)} m² sols</span>` : ''}
+        ${e.heuresMO ? `<span>⏱ ${escapeHtml(e.heuresMO)} h MO</span>` : ''}
         ${e.temperature ? `<span>${escapeHtml(e.temperature)}°C</span>` : ''}
         ${e.avis ? `<span style="color:${avisColor(e.avis)};font-weight:600;">${escapeHtml(e.avis)}</span>` : ''}
         ${e.avisGoogle ? `<span>⭐ Avis Google</span>` : ''}
@@ -1283,7 +1288,7 @@ async function loadEntryIntoForm(e){
   document.getElementById('f-surf-facades').value = e.surfFacades || '';
   document.getElementById('f-surf-sols').value = e.surfSols || '';
   document.getElementById('f-heures-mo').value = e.heuresMO || '';
-  window.__devisKeep = {lignesDevis: e.lignesDevis || '', devisParsed: !!e.devisParsed};
+  window.__devisKeep = {lignesDevis: e.lignesDevis || '', devisParsed: e.devisParsed || 0};
   document.getElementById('f-pluie-avant').value = e.pluieAvant || '';
   document.getElementById('f-pluie-apres').value = e.pluieApres || '';
   document.getElementById('f-commentaire').value = e.commentaire || '';
